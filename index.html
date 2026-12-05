@@ -1,0 +1,261 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>FloodInsight — Belajar Banjir Karawang</title>
+<link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:wght@500;700;800&family=Source+Sans+3:wght@400;600&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css">
+<style>
+:root{--fog:#EAF0F2;--paper:#F8FAFB;--ink:#0E2B3B;--river:#1F6F8B;--silt:#B98A3E;--low:#4C9F8A;--mid:#E3B23C;--high:#D9622B;--vhigh:#9C2B2B;--line:#C9D6DB;
+--head:"Bricolage Grotesque",system-ui,sans-serif;--body:"Source Sans 3",system-ui,sans-serif}
+*{box-sizing:border-box;margin:0}
+html{scroll-behavior:smooth}
+body{font:17px/1.6 var(--body);color:var(--ink);background:var(--fog)}
+h1,h2,h3{font-family:var(--head);line-height:1.1;letter-spacing:-.02em}
+h2{font-size:clamp(1.8rem,4vw,2.8rem);margin-bottom:.6rem}
+p{max-width:68ch}
+a:focus-visible,button:focus-visible{outline:3px solid var(--silt);outline-offset:2px}
+/* penduga muka air: indikator scroll */
+#gauge{position:fixed;left:0;top:0;bottom:0;width:14px;background:repeating-linear-gradient(to bottom,var(--line) 0 1px,transparent 1px 20px);z-index:30}
+#gauge i{position:absolute;left:0;right:0;bottom:0;background:var(--river);height:0;transition:height .15s}
+nav{position:sticky;top:0;z-index:20;display:flex;gap:.5rem;align-items:center;padding:.7rem 1.2rem .7rem 2rem;background:rgba(248,250,251,.92);backdrop-filter:blur(8px);border-bottom:1px solid var(--line)}
+nav b{font:800 1.2rem var(--head);margin-right:auto}
+nav button{border:0;background:none;font:600 .95rem var(--body);padding:.5rem .9rem;border-radius:99px;cursor:pointer;color:var(--ink)}
+nav button.on{background:var(--ink);color:#fff}
+.view{display:none}.view.on{display:block}
+section{padding:5rem 1.2rem 5rem 2.6rem;max-width:1100px;margin:auto}
+.alt{background:var(--paper);max-width:none}.alt>div{max-width:1100px;margin:auto}
+.q{color:var(--river);font-weight:600;margin-bottom:.4rem}
+/* hero */
+.hero{background:var(--ink);color:#fff;position:relative;padding:7rem 1.2rem 9rem 2.6rem;overflow:hidden}
+.hero>div{max-width:1100px;margin:auto}
+.hero h1{font-size:clamp(2.8rem,8vw,6rem);font-weight:800;max-width:12ch}
+.hero p{margin:1.4rem 0 2rem;font-size:1.15rem;color:#CFE0E8}
+.btn{display:inline-block;border:0;cursor:pointer;background:var(--silt);color:#1b1305;font:700 1rem var(--head);padding:.9rem 1.6rem;border-radius:8px;text-decoration:none}
+.btn.o{background:none;border:2px solid currentColor;color:inherit}
+.wave{position:absolute;bottom:-1px;left:0;width:200%;height:90px;animation:w 14s linear infinite}
+@keyframes w{to{transform:translateX(-50%)}}
+@media(prefers-reduced-motion:reduce){.wave{animation:none}html{scroll-behavior:auto}}
+/* kartu & tab */
+.tabs{display:flex;flex-wrap:wrap;gap:.5rem;margin:1.2rem 0}
+.tabs button{border:1.5px solid var(--ink);background:none;color:var(--ink);padding:.45rem 1rem;border-radius:99px;font:600 .95rem var(--body);cursor:pointer}
+.tabs button.on{background:var(--ink);color:#fff}
+.panel{background:#fff;border-left:6px solid var(--river);padding:1.4rem 1.6rem;border-radius:4px 14px 14px 4px;min-height:130px}
+.panel h3{margin-bottom:.4rem}
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(210px,1fr));gap:1rem;margin-top:1.4rem}
+.card{background:#fff;padding:1.3rem;border-radius:14px;border-top:5px solid var(--c,var(--river))}
+.card h3{font-size:1.2rem;margin-bottom:.3rem}.card p{font-size:.97rem}
+.card .big{font:800 2.2rem var(--head);color:var(--c,var(--river))}
+.formula{font:700 clamp(1rem,2.4vw,1.5rem) var(--head);background:var(--ink);color:#fff;padding:1.2rem 1.5rem;border-radius:12px;margin:1.4rem 0}
+.two{display:grid;grid-template-columns:1fr 1fr;gap:1.2rem;margin-top:1.4rem}
+@media(max-width:700px){.two{grid-template-columns:1fr}section{padding-left:2rem}}
+.two>div{background:#fff;border-radius:14px;padding:1.4rem}
+.two ul{padding-left:1.1rem}
+/* dashboard */
+.dash{display:grid;grid-template-columns:230px 1fr;min-height:80vh}
+.side{background:var(--paper);border-right:1px solid var(--line);padding:1.2rem .8rem 1.2rem 1.6rem;position:sticky;top:55px;align-self:start;height:calc(100vh - 55px)}
+.side button{display:block;width:100%;text-align:left;border:0;background:none;padding:.65rem .8rem;border-radius:8px;font:600 .95rem var(--body);cursor:pointer;color:var(--ink)}
+.side button.on{background:var(--river);color:#fff}
+.main{padding:2rem 1.5rem;max-width:1000px}
+@media(max-width:800px){.dash{grid-template-columns:1fr}.side{position:static;height:auto;display:flex;overflow:auto;padding:.5rem 1.6rem}.side button{white-space:nowrap;width:auto}}
+.dp{display:none}.dp.on{display:block}
+#map1,#map2,#map3{height:440px;border-radius:14px;border:1px solid var(--line);margin:1rem 0}
+.legend{display:flex;flex-wrap:wrap;gap:1rem;font-size:.9rem}
+.legend i{display:inline-block;width:14px;height:14px;border-radius:50%;margin-right:.35rem;vertical-align:-2px}
+.chart{background:#fff;border-radius:14px;padding:1rem;margin-top:1rem}
+.note{background:#FFF4DA;border-left:5px solid var(--silt);padding:.8rem 1rem;border-radius:4px;font-size:.95rem;margin:1rem 0}
+/* game */
+.gcard{display:flex;flex-direction:column;gap:.6rem}
+.gcard .btn{align-self:flex-start;margin-top:auto;background:var(--ink);color:#fff}
+#modal{position:fixed;inset:0;background:rgba(14,43,59,.85);display:none;z-index:50;padding:1rem}
+#modal.on{display:flex;flex-direction:column;gap:.6rem}
+#modal iframe{flex:1;border:0;border-radius:12px;background:#000;width:100%}
+/* siagabot */
+#fab{position:fixed;right:1.2rem;bottom:1.2rem;z-index:40;width:62px;height:62px;border-radius:50%;border:0;background:var(--river);color:#fff;font-size:1.7rem;cursor:pointer;box-shadow:0 6px 18px rgba(0,0,0,.3)}
+#chat{position:fixed;right:1.2rem;bottom:5.4rem;z-index:40;width:min(360px,92vw);height:min(520px,70vh);background:#E5DDD5;border-radius:16px;display:none;flex-direction:column;overflow:hidden;box-shadow:0 10px 30px rgba(0,0,0,.3)}
+#chat.on{display:flex}
+#chat header{background:var(--river);color:#fff;padding:.8rem 1rem;font:700 1rem var(--head)}
+#msgs{flex:1;overflow:auto;padding:.8rem;display:flex;flex-direction:column;gap:.5rem}
+.m{max-width:82%;padding:.5rem .75rem;border-radius:10px;font-size:.93rem;line-height:1.4}
+.m.b{background:#fff;align-self:flex-start}.m.u{background:#D9FDD3;align-self:flex-end}
+#chips{display:flex;gap:.4rem;overflow:auto;padding:.4rem .6rem}
+#chips button{white-space:nowrap;border:1px solid var(--river);background:#fff;color:var(--river);border-radius:99px;padding:.3rem .7rem;font-size:.82rem;cursor:pointer}
+#chat form{display:flex;gap:.4rem;padding:.5rem;background:#F0F2F5}
+#chat input{flex:1;border:0;border-radius:99px;padding:.6rem 1rem;font:inherit}
+#chat form button{border:0;background:var(--river);color:#fff;border-radius:99px;padding:0 1rem;cursor:pointer}
+footer{padding:2rem 2.6rem;font-size:.9rem;color:#4b6573}
+</style>
+</head>
+<body>
+<div id="gauge"><i></i></div>
+<nav>
+  <b>FloodInsight</b>
+  <button data-v="home" class="on">Beranda</button>
+  <button data-v="dash">Dashboard</button>
+  <button data-v="games">Permainan</button>
+</nav>
+
+<!-- ============ BERANDA ============ -->
+<main id="home" class="view on">
+<div class="hero"><div>
+  <h1>Kenali banjir sebelum air datang.</h1>
+  <p>FloodInsight adalah platform belajar interaktif untuk memahami banjir, menjelajahi data spasial Kabupaten Karawang, dan meningkatkan kesiapsiagaan.</p>
+  <button class="btn" onclick="document.getElementById('s2').scrollIntoView()">Mulai belajar</button>
+</div>
+<svg class="wave" viewBox="0 0 1440 90" preserveAspectRatio="none"><path fill="#EAF0F2" d="M0 45c120-40 240-40 360 0s240 40 360 0 240-40 360 0 240 40 360 0v45H0z"/></svg></div>
+
+<section id="s2"><p class="q">Apa itu banjir?</p><h2>Understanding Floods</h2>
+<p>Banjir terjadi ketika air meluap dan menggenangi daratan yang biasanya kering. Pilih jenisnya untuk melihat ciri-cirinya.</p>
+<div class="tabs" data-t="jenis"></div><div class="panel" id="jenis"></div></section>
+
+<div class="alt"><div><section id="s3" style="padding-left:2.6rem"><p class="q">Mengapa banjir terjadi?</p><h2>What Causes Floods?</h2>
+<p>Banjir bukan hanya soal hujan deras. Beberapa faktor saling berinteraksi. Pilih satu faktor.</p>
+<div class="tabs" data-t="sebab"></div><div class="panel" id="sebab"></div></section></div></div>
+
+<section id="s4"><p class="q">Bagaimana risiko banjir terbentuk?</p><h2>Understanding Flood Risk</h2>
+<p>Risiko muncul dari pertemuan bahaya, keterpaparan, dan kerentanan, lalu dikurangi oleh kapasitas.</p>
+<div class="formula">Risiko = (Bahaya × Keterpaparan × Kerentanan) ÷ Kapasitas</div>
+<div class="grid" id="risk"></div></section>
+
+<div class="alt"><div><section id="s5" style="padding-left:2.6rem"><p class="q">Apa dampaknya?</p><h2>Flood Impacts</h2>
+<p>Dampak banjir terasa saat air menggenang dan tetap berlanjut setelah air surut.</p><div class="grid" id="impact"></div></section></div></div>
+
+<section id="s6"><p class="q">Apa kerugian yang tidak dapat dihindari sepenuhnya?</p><h2>Loss and Damage</h2>
+<p>Meski mitigasi dan adaptasi sudah dilakukan, sebagian kerugian terkait perubahan iklim tetap terjadi.</p>
+<div class="two"><div style="border-top:5px solid var(--silt)"><h3>Economic Loss and Damage</h3><ul><li>Kerusakan rumah dan infrastruktur</li><li>Kerusakan lahan pertanian</li><li>Hilangnya pendapatan</li></ul></div>
+<div style="border-top:5px solid var(--high)"><h3>Non-Economic Loss and Damage</h3><ul><li>Gangguan kesehatan</li><li>Kehilangan tempat tinggal</li><li>Kerusakan ekosistem</li><li>Hilangnya nilai sosial dan budaya</li></ul></div></div>
+<div class="note">Tidak semua kerugian akibat banjir otomatis termasuk Loss and Damage terkait perubahan iklim. Hubungannya perlu dilihat dari konteks kejadian.</div></section>
+
+<div class="alt"><div><section id="s7" style="padding-left:2.6rem"><p class="q">Bagaimana mengurangi risiko banjir?</p><h2>From Risk to Resilience</h2>
+<div class="grid" id="resil"></div>
+<h3 style="margin-top:2.5rem">Kesiapsiagaan</h3>
+<div class="tabs" data-t="siaga"></div><div class="panel" id="siaga"></div></section></div></div>
+
+<section id="s8"><p class="q">Bagaimana cara menjelajah lebih lanjut?</p><h2>Pilih cara belajarmu</h2>
+<div class="two">
+<div><h3>Jelajahi Dashboard</h3><p style="margin:.5rem 0 1rem">Peta variabel, hasil analisis kerawanan, statistik, dan interpretasi untuk Karawang.</p><button class="btn" onclick="go('dash')">Masuk ke Dashboard</button></div>
+<div><h3>Jelajahi Permainan</h3><p style="margin:.5rem 0 1rem">Uji pemahamanmu lewat empat permainan edukatif tentang banjir.</p><button class="btn" onclick="go('games')">Mulai bermain</button></div></div></section>
+</main>
+
+<!-- ============ DASHBOARD ============ -->
+<main id="dash" class="view"><div class="dash">
+<div class="side" id="side"></div>
+<div class="main">
+ <div class="dp on" id="d0"><h2>Gambaran Umum</h2><p>Analisis kerawanan banjir di Kabupaten Karawang.</p>
+  <div class="note"><b>Data contoh.</b> Semua angka dan peta di bawah adalah data dummy. Ganti objek <code>KEC</code> pada bagian script dengan hasil penelitianmu.</div>
+  <div class="grid" id="kpi"></div><div class="chart"><canvas id="cPie" height="110"></canvas></div></div>
+ <div class="dp" id="d1"><h2>Mengenal Wilayah Karawang</h2><p>Klik lingkaran kecamatan untuk melihat informasinya.</p><div id="map1"></div><div class="panel" id="info1">Pilih kecamatan pada peta.</div></div>
+ <div class="dp" id="d2"><h2>Faktor Pembentuk Kerawanan</h2><div class="tabs" id="ptabs"></div><div id="map2"></div><div class="legend" id="lg2"></div><div class="panel" id="pdesc"></div></div>
+ <div class="dp" id="d3"><h2>Peta Kerawanan Banjir</h2><p>Klik wilayah untuk melihat kelas kerawanannya.</p><div id="map3"></div><div class="legend" id="lg3"></div></div>
+ <div class="dp" id="d4"><h2>Statistik Kerawanan</h2><div class="chart"><canvas id="cBar" height="130"></canvas></div><div class="grid" id="top"></div></div>
+ <div class="dp" id="d5"><h2>Memahami Hasil Analisis</h2>
+  <div class="grid"><div class="card"><h3>Pola persebaran</h3><p>Tulis pola spasial kerawanan berdasarkan petamu.</p></div><div class="card"><h3>Wilayah kerawanan tinggi</h3><p id="hi"></p></div><div class="card"><h3>Faktor dominan</h3><p>Jelaskan variabel yang paling berpengaruh.</p></div><div class="card"><h3>Implikasi</h3><p>Hubungkan hasil dengan upaya pengurangan risiko.</p></div></div>
+  <div class="note">Interpretasi harus mengikuti hasil analisis dan data, bukan asumsi.</div></div>
+ <div class="dp" id="d6"><h2>Metode dan Sumber Data</h2>
+  <div class="grid"><div class="card"><h3>Sumber data</h3><p>Isi: BNPB, BMKG, DEMNAS, dll.</p></div><div class="card"><h3>Variabel</h3><p>Enam parameter yang dipakai.</p></div><div class="card"><h3>Periode data</h3><p>Isi rentang tahun.</p></div><div class="card"><h3>Metode</h3><p>AHP, frequency ratio, dsb.</p></div></div>
+  <details style="margin-top:1rem"><summary><b>Keterbatasan dan penjelasan teknis</b></summary><p style="margin-top:.5rem">Tulis keterbatasan data dan model di sini.</p></details></div>
+</div></div></main>
+
+<!-- ============ PERMAINAN ============ -->
+<main id="games" class="view"><section><h2>Permainan edukatif</h2><p>Belajar kebencanaan banjir lewat pengalaman bermain langsung.</p><div class="grid" id="gl"></div></section></main>
+<div id="modal"><button class="btn o" style="align-self:flex-end;color:#fff" onclick="closeG()">Tutup permainan</button><iframe id="gf" title="Permainan"></iframe></div>
+
+<!-- SiagaBot -->
+<button id="fab" aria-label="Buka SiagaBot">💬</button>
+<div id="chat"><header>SiagaBot · asisten belajar banjir</header><div id="msgs"></div><div id="chips"></div>
+<form id="cf"><input id="ci" placeholder="Tanya tentang banjir…" autocomplete="off"><button>Kirim</button></form></div>
+<footer>FloodInsight · Platform pembelajaran risiko banjir Kabupaten Karawang</footer>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.1/chart.umd.min.js"></script>
+<script>
+const $=s=>document.querySelector(s);
+/* ===== KONTEN BERANDA (edit teks di sini) ===== */
+const T={
+ jenis:{"Banjir sungai":["Sungai meluap","Air sungai melampaui kapasitas alur, biasanya setelah hujan lebat di hulu."],"Banjir genangan":["Air tertahan di tempat","Hujan lokal tidak terbuang cepat karena drainase buruk atau tanah jenuh."],"Banjir pesisir":["Air laut naik ke daratan","Dipicu pasang tinggi, gelombang, atau penurunan muka tanah."]},
+ sebab:{"Meteorologis":["Hujan","Curah hujan, intensitas, dan durasi hujan."],"Hidrologis":["Sungai","Debit, kapasitas sungai, dan kondisi aliran air."],"Fisik wilayah":["Bentang alam","Topografi, lereng, jenis tanah, dan kondisi DAS."],"Aktivitas manusia":["Pembangunan","Perubahan tutupan lahan, drainase buruk, sampah."],"Perubahan iklim":["Pola hujan berubah","Hujan ekstrem makin sering terjadi."]},
+ siaga:{"Sebelum":["Sebelum banjir","Siapkan tas siaga, kenali jalur evakuasi, pantau informasi cuaca."],"Saat":["Saat banjir","Matikan listrik, evakuasi lebih awal lewat jalur aman, hindari arus deras."],"Sesudah":["Setelah banjir","Bersihkan rumah, jaga kebersihan air, periksa kesehatan keluarga."]}
+};
+const RISK=[["Bahaya","Potensi terjadinya banjir di suatu wilayah.","var(--river)"],["Keterpaparan","Penduduk, bangunan, dan aset di wilayah terdampak.","var(--silt)"],["Kerentanan","Kondisi yang membuat dampak lebih berat.","var(--high)"],["Kapasitas","Kemampuan menghadapi dan mengurangi dampak.","var(--low)"]];
+const IMP=[["Sosial","Aktivitas, pendidikan, dan kehidupan sehari-hari terganggu."],["Ekonomi","Usaha rusak dan pendapatan hilang."],["Infrastruktur","Jalan, jembatan, rumah, dan fasilitas umum rusak."],["Kesehatan","Risiko penyakit naik, akses layanan terganggu."],["Lingkungan","Ekosistem rusak dan air tercemar."]];
+const RES=[["Mitigasi","Perbaikan drainase dan pengelolaan DAS."],["Adaptasi","Penataan ruang dan infrastruktur tahan banjir."],["Nature-based Solutions","Restorasi lahan basah dan penghijauan."],["Kesiapsiagaan","Tindakan sebelum, saat, dan setelah banjir."]];
+const card=(a,c)=>`<div class="card" style="--c:${c||'var(--river)'}"><h3>${a[0]}</h3><p>${a[1]}</p></div>`;
+$('#risk').innerHTML=RISK.map(a=>card(a,a[2])).join('');
+$('#impact').innerHTML=IMP.map(a=>card(a)).join('');
+$('#resil').innerHTML=RES.map(a=>card(a,'var(--silt)')).join('');
+document.querySelectorAll('[data-t]').forEach(box=>{const id=box.dataset.t,d=T[id],ks=Object.keys(d);
+ const show=k=>{box.querySelectorAll('button').forEach(b=>b.classList.toggle('on',b.textContent==k));$('#'+id).innerHTML=`<h3>${d[k][0]}</h3><p>${d[k][1]}</p>`};
+ box.innerHTML=ks.map(k=>`<button>${k}</button>`).join('');box.onclick=e=>e.target.tagName=='BUTTON'&&show(e.target.textContent);show(ks[0])});
+
+/* ===== NAVIGASI & PENDUGA MUKA AIR ===== */
+function go(v){document.querySelectorAll('.view').forEach(x=>x.classList.toggle('on',x.id==v));document.querySelectorAll('nav button').forEach(b=>b.classList.toggle('on',b.dataset.v==v));scrollTo(0,0);if(v=='dash')initDash()}
+document.querySelectorAll('nav button').forEach(b=>b.onclick=()=>go(b.dataset.v));
+addEventListener('scroll',()=>{const h=document.documentElement;$('#gauge i').style.height=(h.scrollTop/(h.scrollHeight-h.clientHeight||1)*100)+'%'});
+
+/* ===== DATA KARAWANG (GANTI DENGAN DATA PENELITIANMU) =====
+ v = skor 6 variabel (0-1): hujan, lereng, elevasi, jarak sungai, lahan, tanah. luas dalam hektar per kelas [rendah, sedang, tinggi, sangat tinggi] */
+const KEC=[
+ {n:"Pakisjaya",ll:[-6.03,107.17],v:[.8,.2,.9,.8,.7,.8],a:[300,900,2500,3800]},
+ {n:"Batujaya",ll:[-6.06,107.22],v:[.8,.2,.9,.7,.8,.7],a:[500,1200,2800,2500]},
+ {n:"Rengasdengklok",ll:[-6.15,107.28],v:[.7,.3,.8,.8,.6,.6],a:[800,1800,2400,1200]},
+ {n:"Karawang Barat",ll:[-6.30,107.30],v:[.6,.3,.6,.5,.7,.5],a:[1500,2200,1500,500]},
+ {n:"Klari",ll:[-6.35,107.35],v:[.5,.4,.5,.4,.5,.4],a:[2500,2000,900,300]},
+ {n:"Cikampek",ll:[-6.41,107.45],v:[.4,.6,.3,.3,.4,.3],a:[3500,1800,500,100]},
+ {n:"Cilamaya Wetan",ll:[-6.31,107.60],v:[.7,.2,.8,.7,.6,.7],a:[700,1400,2500,1600]}];
+const PAR=[["Curah hujan","Hujan tinggi memperbesar peluang genangan."],["Kemiringan lereng","Lereng landai menahan air lebih lama."],["Elevasi","Dataran rendah lebih mudah tergenang."],["Jarak dari sungai","Makin dekat sungai, makin rawan."],["Penggunaan lahan","Lahan terbangun mengurangi resapan."],["Jenis tanah","Tanah berdrainase buruk menahan air."]];
+const CLS=[["Rendah","#4C9F8A"],["Sedang","#E3B23C"],["Tinggi","#D9622B"],["Sangat tinggi","#9C2B2B"]];
+const sum=a=>a.reduce((x,y)=>x+y,0),TOT=KEC.map(k=>sum(k.a));
+const cls=k=>{const s=sum(k.v)/6;return s<.4?0:s<.55?1:s<.7?2:3};
+const ramp=v=>v<.34?CLS[0][1]:v<.5?CLS[1][1]:v<.7?CLS[2][1]:CLS[3][1];
+const legend=el=>$(el).innerHTML=CLS.map(c=>`<span><i style="background:${c[1]}"></i>${c[0]}</span>`).join('');
+
+/* ===== DASHBOARD ===== */
+const SEC=["Gambaran Umum","Wilayah Studi","Parameter Banjir","Peta Kerawanan","Statistik","Interpretasi","Metode dan Data"];
+$('#side').innerHTML=SEC.map((s,i)=>`<button data-i="${i}" class="${i?'':'on'}">${s}</button>`).join('');
+let ready=false,maps={};
+$('#side').onclick=e=>{const i=e.target.dataset.i;if(i==null)return;document.querySelectorAll('.side button').forEach(b=>b.classList.toggle('on',b==e.target));document.querySelectorAll('.dp').forEach((p,j)=>p.classList.toggle('on',j==i));
+ setTimeout(()=>Object.values(maps).forEach(m=>m.invalidateSize()),50)};
+function mk(id,fn){const m=L.map(id,{scrollWheelZoom:false}).setView([-6.25,107.35],10);L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png',{attribution:'© OpenStreetMap'}).addTo(m);maps[id]=m;const g=L.layerGroup().addTo(m);fn(g);return g}
+function dots(g,val,pop){g.clearLayers();KEC.forEach(k=>L.circle(k.ll,{radius:6500,color:'#0E2B3B',weight:1,fillColor:ramp(val(k)),fillOpacity:.75}).bindTooltip(k.n).on('click',()=>pop(k)).addTo(g))}
+function initDash(){if(ready)return;ready=true;
+ const tot=sum(TOT),agg=[0,1,2,3].map(i=>sum(KEC.map(k=>k.a[i])));
+ $('#kpi').innerHTML=[[KEC.length,"Kecamatan dianalisis"],[tot.toLocaleString('id')+" ha","Luas wilayah penelitian"],[(agg[2]+agg[3]>agg[0]+agg[1]?"Tinggi":"Rendah-sedang"),"Kelas dominan"]].map((a,i)=>`<div class="card" style="--c:${CLS[i+1][1]}"><div class="big">${a[0]}</div><p>${a[1]}</p></div>`).join('');
+ new Chart($('#cPie'),{type:'doughnut',data:{labels:CLS.map(c=>c[0]),datasets:[{data:agg.map(x=>+(x/tot*100).toFixed(1)),backgroundColor:CLS.map(c=>c[1])}]},options:{plugins:{title:{display:true,text:'Persentase luas per kelas kerawanan (%)'}}}});
+ mk('map1',g=>dots(g,k=>.5,k=>$('#info1').innerHTML=`<h3>${k.n}</h3><p>Luas ${sum(k.a).toLocaleString('id')} ha · kelas dominan ${CLS[cls(k)][0]}</p>`));
+ let g2;const pt=$('#ptabs');pt.innerHTML=PAR.map((p,i)=>`<button data-i="${i}">${p[0]}</button>`).join('');
+ const sp=i=>{pt.querySelectorAll('button').forEach((b,j)=>b.classList.toggle('on',j==i));dots(g2,k=>k.v[i],()=>{});$('#pdesc').innerHTML=`<h3>${PAR[i][0]}</h3><p>${PAR[i][1]}</p>`};
+ g2=mk('map2',()=>{});legend('#lg2');pt.onclick=e=>e.target.dataset.i&&sp(+e.target.dataset.i);sp(0);
+ mk('map3',g=>dots(g,k=>sum(k.v)/6,k=>L.popup().setLatLng(k.ll).setContent(`<b>${k.n}</b><br>Kerawanan: ${CLS[cls(k)][0]}`).openOn(maps.map3)));legend('#lg3');
+ new Chart($('#cBar'),{type:'bar',data:{labels:KEC.map(k=>k.n),datasets:CLS.map((c,i)=>({label:c[0],backgroundColor:c[1],data:KEC.map(k=>k.a[i])}))},options:{scales:{x:{stacked:true},y:{stacked:true,title:{display:true,text:'Luas (ha)'}}}}});
+ const rk=KEC.map(k=>[k.n,k.a[2]+k.a[3]]).sort((a,b)=>b[1]-a[1]).slice(0,3);
+ $('#top').innerHTML=rk.map((r,i)=>`<div class="card" style="--c:${CLS[3][1]}"><div class="big">${r[1].toLocaleString('id')} ha</div><p>${r[0]} · luas kelas tinggi dan sangat tinggi</p></div>`).join('');
+ $('#hi').textContent=rk.map(r=>r[0]).join(', ')+' (contoh). Ganti dengan hasil analisismu.'}
+
+/* ===== PERMAINAN ===== */
+const GM=[["Lari Siaga","Selamatkan diri dari banjir, hindari genangan, capai tempat aman.","lari_siaga.html"],["Tas Siaga","Pilih barang penting untuk tas darurat berkapasitas terbatas.","tas_siaga.html"],["Saluran Siaga","Kumpulkan sampah sebelum menyumbat selokan.","Saluran_Siaga.html"],["Pos Siaga","Jadi relawan: antar bantuan sesuai kebutuhan warga.","Pos_Siaga.html"]];
+$('#gl').innerHTML=GM.map((g,i)=>`<div class="card gcard"><h3>${g[0]}</h3><p>${g[1]}</p><button class="btn" onclick="playG(${i})">Mulai bermain</button></div>`).join('');
+function playG(i){$('#gf').src='games/'+GM[i][2];$('#modal').classList.add('on')}
+function closeG(){$('#gf').src='about:blank';$('#modal').classList.remove('on')}
+
+/* ===== SIAGABOT (FAQ gaya chat) ===== */
+const FAQ=[
+ [["banjir","apa itu"],"Banjir adalah meluapnya air yang menggenangi daratan yang biasanya kering."],
+ [["sebab","penyebab","kenapa"],"Penyebabnya gabungan hujan, kondisi sungai, bentang alam, aktivitas manusia, dan perubahan iklim."],
+ [["risiko"],"Risiko banjir muncul dari bahaya, keterpaparan, dan kerentanan, dikurangi kapasitas."],
+ [["kerentanan"],"Kerentanan adalah kondisi yang membuat masyarakat lebih mudah terdampak."],
+ [["mitigasi"],"Mitigasi adalah upaya mengurangi potensi bahaya, misalnya memperbaiki drainase."],
+ [["adaptasi"],"Adaptasi adalah penyesuaian terhadap risiko, misalnya penataan ruang dan bangunan tahan banjir."],
+ [["loss","damage","kerugian"],"Loss and Damage adalah kerugian akibat perubahan iklim yang tidak sepenuhnya bisa dihindari."],
+ [["tas","siap","darurat"],"Siapkan dokumen, obat, makanan, air, senter, dan pakaian. Coba permainan Tas Siaga."],
+ [["dashboard","peta"],"Buka menu Dashboard untuk melihat peta dan statistik kerawanan Karawang."]];
+const add=(t,w)=>{const d=document.createElement('div');d.className='m '+w;d.textContent=t;$('#msgs').append(d);$('#msgs').scrollTop=1e9};
+const ask=q=>{add(q,'u');const l=q.toLowerCase(),h=FAQ.find(f=>f[0].some(k=>l.includes(k)));setTimeout(()=>add(h?h[1]:'Maaf, aku belum punya jawabannya. Coba pilih salah satu pertanyaan di bawah.','b'),350)};
+$('#chips').innerHTML=['Apa itu banjir?','Apa penyebab banjir?','Apa itu mitigasi?','Apa isi tas siaga?'].map(q=>`<button>${q}</button>`).join('');
+$('#chips').onclick=e=>e.target.tagName=='BUTTON'&&ask(e.target.textContent);
+$('#cf').onsubmit=e=>{e.preventDefault();const v=$('#ci').value.trim();if(v){ask(v);$('#ci').value=''}};
+$('#fab').onclick=()=>$('#chat').classList.toggle('on');
+add('Halo! Aku SiagaBot. Mau belajar apa tentang banjir?','b');
+</script>
+</body>
+</html>
